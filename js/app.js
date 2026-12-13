@@ -4,6 +4,9 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const secs=ms=>(ms/1000).toFixed(2)+'s';
 const DAY=864e5;
 
+const FIRE=8; // aciertos seguidos para el modo fuego
+const PRAISE=['¡Correcto!','¡Genial!','¡Brutal!','¡Eso es!','¡Crack!','¡Imparable!','¡Perfecto!','¡Qué mente!'];
+
 /* ===== Persistencia ===== */
 const KEY='tablasTurbo.v2', OLD_KEY='tablasTurbo.v1';
 function load(){
@@ -55,7 +58,7 @@ const Sound={
   },
   click(){this.tone(520,.035,'triangle',.05)},
   good(streak,fast){const base=523*2**(Math.min(streak,12)/12);(fast?[1,1.26,1.5]:[1,1.26]).forEach((m,i)=>this.tone(base*m,.18,'sine',.09,i*.045))},
-  bad(){this.tone(130,.28,'sine',.18,0,80)},
+  bad(){this.tone(392,.16,'sine',.06);this.tone(330,.24,'sine',.05,.11)}, // suave: avisa sin castigar
   fanfare(){[523,659,784,1047].forEach((f,i)=>this.tone(f,.22,'triangle',.1,i*.09))},
   levelUp(){[392,523,659,784,1047,1319].forEach((f,i)=>this.tone(f,.3,'square',.05,i*.07))},
   gold(){[1047,1319,1568,2093].forEach((f,i)=>this.tone(f,.16,'sine',.09,i*.05))},
@@ -102,7 +105,7 @@ function floatText(el,text,cls=''){
 /* Cartel grande para rachas y niveles */
 function banner(text){
   if(reduced.matches){toast(text);return}
-  const d=document.createElement('div');d.className='banner';d.textContent=text;document.body.append(d);
+  const d=document.createElement('div');d.className='banner';d.textContent=text;d.style.top=`%`;document.body.append(d);
   d.animate([{opacity:0,transform:'scale(.3) rotate(-8deg)'},{opacity:1,transform:'scale(1.15) rotate(2deg)',offset:.25},{opacity:1,transform:'scale(1)',offset:.75},{opacity:0,transform:'scale(1.4)'}],{duration:1100}).onfinish=()=>d.remove();
 }
 function flash(color){const v=$('#veil');if(reduced.matches) return;v.style.background=color;v.animate([{opacity:.28},{opacity:0}],350)}
@@ -163,14 +166,14 @@ function renderMap(){
   const n=S.range, g=$('#grid'); let html='<span class="hc hr corner">×</span>', need=0;
   if(sel[0]>n||sel[1]>n) sel=[7,8];
   g.style.gridTemplateColumns=`repeat(${n+1},minmax(0,1fr))`;
-  $('#gridWrap').style.minWidth=`${(n+1)*28}px`; // en pantallas estrechas se desplaza en vez de encoger
+  $('#gridWrap').style.minWidth=`${(n+1)*(matchMedia('(pointer:coarse)').matches?34:28)}px`; // en pantallas estrechas se desplaza en vez de encoger
   for(let b=1;b<=n;b++) html+=`<span class="hc">${b}</span>`;
   for(let a=1;a<=n;a++){
     html+=`<span class="hr">${a}</span>`;
     for(let b=1;b<=n;b++){
       const off=filterOn&&(trivial(a)||trivial(b)||a>b); if(!off) need++;
       const st=statusOf(key(a,b));
-      const name={none:'sin practicar',mid:'en proceso',ok:'dominada',weak:'punto débil'}[st];
+      const name={none:'sin practicar',mid:'en proceso',ok:'dominada',weak:'por reforzar'}[st];
       html+=`<button class="${st}${off?' off':''}" data-a="${a}" data-b="${b}" tabindex="${a===sel[0]&&b===sel[1]?0:-1}" aria-label="${a} por ${b}, ${name}">${a*b}</button>`;
     }
   }
@@ -256,16 +259,17 @@ function start(view,type,opts){
   lastStart=[view,type,opts];
   $$('.results').forEach(e=>e.innerHTML='');
   show(view);
-  G={view,type,goal:20,...opts,asked:0,ok:0,err:0,streak:0,best:0,score:0,times:[],elapsed:0,qTime:0,lock:0,typed:'',hits:0,log:[],good:false,gold:false,xp:0,paused:false,last:performance.now(),cur:null,a:0,b:0};
+  G={view,type,goal:20,...opts,asked:0,ok:0,err:0,streak:0,best:0,score:0,times:[],elapsed:0,qTime:0,lock:0,typed:'',hits:0,log:[],missed:new Set(),memo:'',memoDone:false,good:false,wait:false,waitFrom:0,gold:false,xp:0,paused:false,last:performance.now(),cur:null,a:0,b:0};
   $(`#v-${view} .setup`).hidden=true;
   $(`#v-${view} .host`).append(stageEl);
+  document.body.classList.add('playing');scrollTo(0,0);
   $('#pauseScr').hidden=true;$('#hpBar').hidden=type!=='boss';
   $('#hpBar div').style.transform='scaleX(1)';
   $('#fb').textContent='';
   document.activeElement.blur();
   next();hud();G.raf=requestAnimationFrame(loop);
 }
-function abort(){cancelAnimationFrame(G.raf);G=null;$('#parking').append(stageEl)}
+function abort(){cancelAnimationFrame(G.raf);G=null;$('#parking').append(stageEl);document.body.classList.remove('playing')}
 function pick(){
   turn++;
   const i=queue.findIndex(r=>r.due<=turn&&G.pool.includes(r.k));
@@ -273,21 +277,22 @@ function pick(){
   return chooseFact(S.facts,G.pool,G.cur,Date.now());
 }
 function next(){
-  G.cur=pick();G.typed='';G.qTime=0;G.lock=0;G.good=false;
+  G.cur=pick();G.typed='';G.qTime=0;G.lock=0;G.good=false;G.wait=false;
+  $('#stage').classList.remove('fixing');$('#fix').hidden=true;$('#q').hidden=$('#ans').hidden=$('#pad').hidden=false;pips();
+  $('#stage').classList.toggle('fire',G.streak>=FIRE);
   G.gold=G.asked>0&&Math.random()<.12;$('#stage').classList.toggle('gold',G.gold);
   let [a,b]=parse(G.cur);
   // Con tabla enfocada se muestra "7 × n"; si no, el orden se alterna para aprender ambos sentidos
   if(G.table?b===G.table:Math.random()<.5) [a,b]=[b,a];
   G.a=a;G.b=b;
-  $('#q').textContent=`${a} × ${b}`;$('#ans').textContent='';$('#ans').classList.remove('bad','ok');
+  $('#q').innerHTML=`<i class="f1">${a}</i> × <i class="f2">${b}</i>`;window.speechSynthesis?.cancel();$('#ans').textContent='';$('#ans').classList.remove('bad','ok');
   if(!reduced.matches) $('#q').animate([{opacity:0,transform:'translateX(30px)'},{opacity:1,transform:'none'}],{duration:130,easing:'ease-out'});
 }
 function tick(now=performance.now()){
   const dt=Math.max(0,now-G.last);G.last=Math.max(G.last,now);
-  if(G.paused) return;
-  if(!(G.lock&&G.good)) G.elapsed+=dt; // ver el "correcto" no gasta tiempo de la ronda
+  if(G.paused||G.wait) return; // tras un error el juego espera: leer no gasta tiempo
   if(G.lock){G.lock-=dt;if(G.lock<=0) advance()}
-  else G.qTime+=dt;
+  else{G.elapsed+=dt;G.qTime+=dt}
 }
 function advance(){
   G.lock=0;
@@ -311,10 +316,11 @@ const mult=s=>s>=10?5:s>=6?3:s>=3?2:1;
 function hud(){
   $('#score').textContent=`${G.score} pts`;
   const m=mult(G.streak);
-  $('#combo').textContent=m>1?`🔥 x${m} · ${G.streak}`:`Racha ${G.streak}`;
+  $('#combo').textContent=(m>1?`🔥 x${m} · ${G.streak}`:`Racha ${G.streak}`)+` · 🎁 en ${10-S.hits%10}`;
 }
 function press(k){
   if(!G||G.paused) return;
+  if(G.wait){if(k==='⏎') cont(); else memo(k); return}
   if(G.lock){if(!G.good) return;advance();if(!G) return} // quien va rápido puede seguir escribiendo
   if(k==='⌫') G.typed=G.typed.slice(0,-1);
   else if(k==='⏎'){if(G.typed) answer();return}
@@ -328,6 +334,7 @@ function answer(){
   G.asked++;
   G.log.push({a,b,given:+G.typed,good});
   record(a,b,good,t,+G.typed);
+  if(S.sound) navigator.vibrate?.(good?18:35);
   if(good){
     G.ok++;G.streak++;G.times.push(t);
     const before=mult(G.streak-1), m=mult(G.streak);
@@ -335,31 +342,80 @@ function answer(){
     S.maxStreak=Math.max(S.maxStreak,G.streak);save();header();
     Sound.good(G.streak,t<2000);burst($('#ans'),m*10);
     if(m>before&&!reduced.matches) $('#combo').animate([{transform:'scale(1)'},{transform:'scale(1.8)'},{transform:'scale(1)'}],400);
-    let msg=`✓ ¡Correcto! ${a} × ${b} = ${a*b} en ${secs(t)}`;
+    let msg=`✓ ${PRAISE[Math.floor(Math.random()*PRAISE.length)]} ${a} × ${b} = ${a*b} en ${secs(t)}`;
     if(G.type==='boss'){
       if(t<G.boss.limit){G.hits++;shake($('#stage'));Sound.hit();msg='💥 ¡Golpe al jefe! '+secs(t)} else msg=`🛡️ Correcto, pero el jefe lo bloqueó (más de ${G.boss.limit/1000} s)`;
       $('#hpBar div').style.transform=`scaleX(${1-G.hits/G.boss.need})`;
     }
     $('#fb').style.color='var(--oktx)';$('#fb').textContent=msg;hud();
     $('#ans').textContent='✓ '+a*b;$('#ans').classList.add('ok');
-    const gain=xpFor(m,t<slowLimit(G.cur),G.gold);
-    G.xp+=gain;S.hits++;G.good=true;G.lock=800;
+        let gain=xpFor(m,t<slowLimit(G.cur),G.gold)*(G.streak>=FIRE?2:1);
+    S.hits++;G.good=true;G.lock=800;pips();
+    if(G.streak===FIRE){banner('🔥 MODO FUEGO · XP x2');Sound.levelUp()}
+    $('#stage').classList.toggle('fire',G.streak>=FIRE);
+    if(S.hits%10===0){ // cofre cada 10 aciertos, con premio sorpresa
+      const bonus=20+Math.floor(Math.random()*81);gain+=bonus;
+      banner(`🎁 Cofre: +${bonus} XP`);Sound.gold();confetti(70);
+    }
+    if(G.missed.delete(G.cur)){gain+=20;banner('💪 ¡La recuperaste!');confetti(60)}
+    G.xp+=gain;hud();
+    burst($('#q'),18);
     floatText($('#ans'),`+${gain} XP`,G.gold?'gold':'');flash('#10B981');
     if(G.gold){Sound.gold();confetti(60);toast('✨ ¡Pregunta dorada! XP x3')}
     if([5,10,15,20,30,40,50].includes(G.streak)){banner(`🔥 ${G.streak} seguidas`);confetti(20+G.streak*4)}
     reward(gain);
   }else{
-    const tr=trick(a,b);
-    G.err++;G.streak=0;G.lock=1500+tr.steps.length*600; // tiempo para leer la explicación
+    G.err++;G.streak=0;G.lock=1;G.wait=true;G.waitFrom=performance.now();
     queue=queue.filter(r=>r.k!==G.cur);
-    queue.push({k:G.cur,due:turn+3},{k:G.cur,due:turn+10});
-    Sound.bad();$('#ans').classList.add('bad');
-    $('#ans').innerHTML=`<span class="mal"><small>Tu respuesta</small>✗ <s>${+G.typed}</s></span><span class="bien"><small>Correcta</small>✓ ${a*b}</span>`;
-    flash('#F43F5E');touchDay(S,new Date());save();
-    $('#fb').style.color='var(--badtx)';
-    $('#fb').innerHTML=`✗ Incorrecto: ${a} × ${b} = ${a*b}<br><small>${tr.steps.slice(0,4).join(' · ')}</small>`;
-    hud();
+    queue.push({k:G.cur,due:turn+2},{k:G.cur,due:turn+8});
+    G.missed.add(G.cur);G.memo='';G.memoDone=false;
+    Sound.bad();touchDay(S,new Date());save();
+    $('#stage').classList.remove('fire','gold');
+    $('#fb').textContent='';
+    $('#q').hidden=$('#ans').hidden=true;$('#stage').classList.add('fixing');
+    $('#fix').innerHTML=fixHTML(a,b,+G.typed,trick(a,b));$('#fix').hidden=false;slots();say(a,b);
+    $('#fix').scrollIntoView({block:'nearest'});
+    pips();hud();
   }
+}
+/* Orden pensado para la memoria: primero y enorme lo correcto; el error, al final y pequeño */
+const fixHTML=(a,b,given,tr)=>`
+  <p class="eq num"><span class="f"><i class="f1">${a}</i> × <i class="f2">${b}</i></span><span class="is">=</span><span class="r">${a*b}</span></p>
+  <p class="say"><b>«${a} por ${b}, ${a*b}»</b><button data-action="say" aria-label="Escuchar otra vez">🔊</button></p>
+  <p class="memoTxt">✍️ Escríbela una vez para grabarla</p>
+  <div id="slots" class="num"></div>
+  <p class="almost">Casi 🙂 antes pusiste ${given}</p>
+  <details><summary>💡 Ver truco</summary><p class="mut how">${tr.steps.slice(0,4).join(' · ')}${a!==b?` · Al revés igual: ${b} × ${a}`:''}</p></details>
+  <button class="primary go" data-action="continue">Continuar <kbd>Enter ⏎</kbd></button>`;
+function say(a,b){
+  if(!S.sound||!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(`${a} por ${b}, ${a*b}`);u.lang='es-MX';u.rate=.9;
+  speechSynthesis.speak(u);
+}
+function slots(){
+  $('#slots').innerHTML=Array.from({length:String(G.a*G.b).length},(_,i)=>`<i class="${G.memo[i]?'full':''}">${G.memo[i]||''}</i>`).join('');
+}
+/* Copiar la respuesta correcta es opcional; si sale bien, se premia */
+function memo(k){
+  if(G.memoDone) return;
+  const ans=String(G.a*G.b);
+  if(k==='⌫') G.memo=G.memo.slice(0,-1); else if(G.memo.length<ans.length) G.memo+=k;
+  slots();
+  if(G.memo.length<ans.length) return;
+  if(G.memo!==ans){G.memo='';setTimeout(()=>{if(G&&G.wait) slots()},350);return}
+  G.memoDone=true;$('#slots').classList.add('done');$('.memoTxt').textContent='✨ ¡Grabada! +5 XP';
+  G.xp+=5;Sound.good(1,true);burst($('#slots'),30);reward(5);
+}
+/* Solo avanza cuando la persona lo pide; la pausa mínima evita saltarlo por un doble toque */
+function cont(){
+  if(!G||!G.wait||G.paused||performance.now()-G.waitFrom<350) return;
+  tick();G.wait=false;advance();
+}
+/* Puntitos de avance de la ronda */
+function pips(){
+  const el=$('#pips');el.hidden=G.type!=='count';
+  el.innerHTML=el.hidden?'':Array.from({length:G.goal},(_,i)=>{const r=G.log[i];return `<i class="${r?(r.good?'hit':'again'):i===G.log.length?'now':''}"></i>`}).join('');
 }
 function pause(on){
   if(!G||G.paused===on) return;
@@ -383,9 +439,9 @@ function finish(quit=false){
   }else if(!quit) Sound.fanfare();
   const box=$(`#v-${g.view} .results`);
   box.innerHTML=`<div class="card"><h2>Resultados de la ronda</h2>${extra}
-    <p class="num">${g.ok} aciertos · ${g.err} errores · ${g.score} puntos${avg?' · '+secs(avg)+' / respuesta':''}</p>
-    <p class="num"><b>+${g.xp} XP</b> en esta ronda</p>${reviewHTML(g.log)}<div class="row"><button class="primary" data-action="again">Jugar otra vez</button><button data-action="menu">Volver</button></div></div>${metricsHTML()}`;
-  animateRing(box);pbText();
+    ${starsHTML(g)}<p class="num">${g.ok} aciertos · ${g.err} para repasar · ${g.score} puntos${avg?' · '+secs(avg)+' / respuesta':''}</p>
+    <p class="num"><b class="xpwin">+<span class="xpn">0</span> XP</b> en esta ronda</p>${reviewHTML(g.log)}<div class="row"><button class="primary" data-action="again">Jugar otra vez</button><button data-action="menu">Volver</button></div></div>${metricsHTML()}`;
+  animateRing(box);pbText();countUp(box.querySelector('.xpn'),g.xp,Math.round,1200);
   for(const x of newMedals(S)){S.medals.push(x.id);toast(`${x.icon} Medalla: ${x.name}`)}
   save();
   if(g.ok&&!g.err) banner('💎 ¡Ronda perfecta!');
@@ -393,10 +449,16 @@ function finish(quit=false){
 }
 /* Repaso de la ronda: primero las falladas */
 function reviewHTML(log){
-  const li=r=>r.good?`<li class="num">✓ ${r.a} × ${r.b} = <b>${r.given}</b></li>`
-    :`<li class="num wrong">✗ ${r.a} × ${r.b} — pusiste <s>${r.given}</s>, la correcta es <b>${r.a*r.b}</b></li>`;
+  const li=r=>r.good?`<li class="num">✓ ${r.a} × ${r.b} = <b>${r.a*r.b}</b></li>`
+    :`<li class="num again"><span class="eqs">${r.a} × ${r.b} = <b>${r.a*r.b}</b></span><small>pusiste ${r.given}</small></li>`;
   const bad=log.filter(r=>!r.good), good=log.filter(r=>r.good);
   return log.length?`<ul class="review">${[...bad,...good].map(li).join('')}</ul>`:'';
+}
+/* 3 estrellas sin fallos, 2 desde 80 %, 1 desde 50 % */
+function starsHTML(g){
+  if(g.asked<5) return '';
+  const p=g.ok/g.asked, k=p===1?3:p>=.8?2:p>=.5?1:0;
+  return `<p class="stars" aria-label="${k} de 3 estrellas">${[0,1,2].map(i=>`<span class="${i<k?'got':''}" style="animation-delay:${i*.25}s">★</span>`).join('')}</p>`;
 }
 const stageEl=$('#stage');
 $('#pad').innerHTML=['1','2','3','4','5','6','7','8','9','⌫','0','⏎'].map(k=>`<button data-key="${k}" aria-label="${k==='⌫'?'Borrar':k==='⏎'?'Enviar':k}">${k}</button>`).join('');
@@ -435,7 +497,7 @@ function renderStats(){
   v.innerHTML=`<div class="card"><h2>Hoy</h2><p class="num">${dueText()}</p>
     <div class="row"><button class="primary" data-action="review">🔁 Repasar lo pendiente</button></div></div>`
     +`<div class="card"><h2>🏅 Medallas ${S.medals.length}/${MEDALS.length}</h2><div class="medals">${MEDALS.map(m=>`<span class="${S.medals.includes(m.id)?'got':''}">${m.icon}<small>${m.name}</small></span>`).join('')}</div></div>`
-    +metricsHTML()+`<div class="card"><p class="num">Racha máxima: ${S.maxStreak} · Errores registrados: ${S.errors.length}</p>
+    +metricsHTML()+`<div class="card"><p class="num">Racha máxima: ${S.maxStreak} · Respuestas para aprender: ${S.errors.length}</p>
     <div class="row"><button data-action="export">⬇ Exportar progreso</button><button data-action="reset">Reiniciar progreso</button></div></div>
   <div class="card"><h2>📚 Método de estudio</h2>
     <ul>
@@ -453,6 +515,7 @@ let view='map';
 function show(name){
   if(G&&G.view!==name) pause(true);
   view=name;
+  document.body.classList.toggle('playing',!!G&&G.view===name);
   $$('.view').forEach(v=>v.hidden=v.id!=='v-'+name);
   $$('[data-view]').forEach(b=>b.setAttribute('aria-selected',b.dataset.view===name));
   if(name==='map') renderMap();
@@ -488,6 +551,8 @@ const actions={
     start('train','count',{pool,goal:10});
   },
   cellLab:()=>{$('#selA').value=sel[0];$('#selB').value=sel[1];show('lab')},
+  continue:()=>cont(),
+  say:()=>say(G.a,G.b),
   pause:()=>pause(true),
   resume:()=>pause(false),
   quit:()=>finish(true),
@@ -528,7 +593,7 @@ document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){e.preventDefault();pause(!G.paused)}
     else if(/^\d$/.test(e.key)){e.preventDefault();if(!e.repeat){Sound.click();press(e.key)}}
     else if(e.key==='Backspace'){e.preventDefault();press('⌫')}
-    else if(e.key==='Enter'&&!e.target.closest('[data-action],[data-view]')){e.preventDefault();press('⏎')}
+    else if(e.key==='Enter'&&!e.target.closest('[data-action],[data-view]')){e.preventDefault();if(!e.repeat)press('⏎')}
     return;
   }
   if(view==='lab'&&e.key.startsWith('Arrow')&&e.target.tagName!=='SELECT'){
@@ -547,6 +612,8 @@ $('#themeBtn').onclick=()=>{
   v.animate([{opacity:1},{opacity:0}],350);
 };
 
+// Instalable y sin conexión cuando se abre desde la web (no aplica al abrir el archivo)
+if(location.protocol==='https:'&&'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 document.documentElement.dataset.theme=S.theme;
 $('#rangeSel').value=S.range;
 fillSelects();header();show('map');

@@ -6,6 +6,8 @@ Juego web para aprender las tablas de multiplicar hasta el 20 (también 1–10 y
 
 Descarga el repositorio y abre `index.html` en el navegador. No necesita instalación ni servidor. El progreso se guarda en el propio navegador.
 
+En el teléfono, abre la web y elige "Agregar a pantalla de inicio" para usarlo como aplicación.
+
 ## Qué incluye
 
 - Mapa de operaciones, laboratorio visual con explicación paso a paso, rondas de práctica y jefes.

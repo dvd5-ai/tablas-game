@@ -2,7 +2,14 @@
 <html lang="es" data-theme="dark">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B0F19">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <title>Tablas Turbo</title>
 <link rel="stylesheet" href="css/styles.css">
 </head>
@@ -42,7 +49,7 @@
       <button data-action="cellLab">Ver por dentro</button>
       <button data-action="cellPractice">Practicar esta y sus vecinas</button>
     </div>
-    <p class="mut"><i class="sw none"></i>Sin practicar <i class="sw mid"></i>En proceso <i class="sw ok"></i>Dominada <i class="sw weak"></i>Punto débil</p>
+    <p class="mut"><i class="sw none"></i>Sin practicar <i class="sw mid"></i>En proceso <i class="sw ok"></i>Dominada <i class="sw weak"></i>Por reforzar</p>
   </div>
 </section>
 
@@ -54,7 +61,7 @@
       <label>B <select id="selB" class="sel"></select></label>
       <button id="replay">↻ Repetir</button>
     </div>
-    <p class="mut">Con el teclado: ↑↓ cambia A y ←→ cambia B.</p>
+    <p class="mut kbdonly">Con el teclado: ↑↓ cambia A y ←→ cambia B.</p>
     <div class="big" id="labEq"></div>
     <div id="dots" role="img"></div>
   </div>
@@ -64,7 +71,7 @@
 <section class="view" id="v-train" hidden>
   <div class="card setup">
     <h2>Entrenamiento Relámpago</h2>
-    <p class="mut">Las que fallas salen de nuevo enseguida; las que aciertas vuelven espaciadas (10 min, 1 día, 3 días, 1 semana…). No necesitas pulsar Enter.</p>
+    <p class="mut">Las que fallas salen de nuevo enseguida; las que aciertas vuelven espaciadas (10 min, 1 día, 3 días, 1 semana…). Para responder no necesitas pulsar Enter.</p>
     <p class="mut">Método recomendado: sesiones cortas (2–10 min) y frecuentes. La velocidad se mide solo cuando ya aciertas con seguridad.</p>
     <p class="num dueTxt"></p>
     <div class="row"><button data-action="review">🔁 Repasar lo pendiente</button></div>
@@ -96,12 +103,14 @@
     <div class="bar" id="timeBar" aria-hidden="true"><div><i></i><i></i><i></i></div></div>
     <div class="row num" style="justify-content:space-between"><span id="clock"></span><span id="score"></span><span id="combo"></span></div>
     <div class="bar" id="hpBar" aria-label="Vida del jefe"><div></div></div>
+    <div id="pips" aria-hidden="true"></div>
     <div id="q" aria-live="assertive"></div>
+    <div id="fix" aria-live="assertive" hidden></div>
     <div id="ans" aria-label="Tu respuesta"></div>
     <div id="fb" aria-live="polite"></div>
     <div id="pad"></div>
     <div class="row" style="justify-content:center">
-      <button data-action="pause">⏸ Pausa (Esc)</button>
+      <button data-action="pause">⏸ Pausa<span class="kbdonly"> (Esc)</span></button>
       <button data-action="quit">Terminar</button>
     </div>
     <div id="pauseScr" hidden><h2>En pausa</h2><button class="primary" data-action="resume">Continuar</button><button data-action="quit">Terminar ronda</button></div>
