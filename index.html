@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tablas Turbo</title>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<header>
+  <h1>⚡ Tablas Turbo</h1>
+  <span id="summary" class="mut"></span>
+  <label class="mut">Tablas <select id="rangeSel"><option value="10">1–10</option><option value="12">1–12</option><option value="20">1–20</option></select></label>
+  <button id="soundBtn" aria-label="Activar o silenciar sonido"></button>
+  <button id="themeBtn" aria-label="Cambiar tema claro u oscuro">🌓</button>
+  <div class="bar" id="progress" aria-hidden="true"><div></div></div>
+  <span id="levelTxt" class="num"></span>
+  <div class="bar" id="xpBar" aria-hidden="true"><div></div></div>
+  <nav role="tablist" aria-label="Modos">
+    <button role="tab" data-view="map">🗺️ Mapa</button>
+    <button role="tab" data-view="lab">🧪 Laboratorio</button>
+    <button role="tab" data-view="train">⚡ Relámpago</button>
+    <button role="tab" data-view="boss">👾 Jefes</button>
+    <button role="tab" data-view="stats">📊 Progreso</button>
+  </nav>
+</header>
+
+<main>
+<section class="view" id="v-map">
+  <div class="card">
+    <h2>Ruta de aprendizaje</h2>
+    <p class="mut">Avanza por bloques, de lo fácil a lo difícil. Todos están abiertos; el marcado es el que te conviene ahora.</p>
+    <div id="blocks"></div>
+  </div>
+  <div class="card">
+    <h2>Mapa de Poder</h2>
+    <div class="row"><button id="filterBtn" aria-pressed="false">🔍 Filtro inteligente</button></div>
+    <p class="mut" id="filterMsg"></p>
+    <div id="gridScroll"><div id="gridWrap"><div id="grid" aria-label="Matriz de multiplicaciones"></div><svg id="mirror" aria-hidden="true"></svg></div></div>
+    <p id="mirrorMsg" class="row" aria-live="polite">Toca una celda para ver su espejo.</p>
+    <div class="row">
+      <button data-action="cellLab">Ver por dentro</button>
+      <button data-action="cellPractice">Practicar esta y sus vecinas</button>
+    </div>
+    <p class="mut"><i class="sw none"></i>Sin practicar <i class="sw mid"></i>En proceso <i class="sw ok"></i>Dominada <i class="sw weak"></i>Punto débil</p>
+  </div>
+</section>
+
+<section class="view" id="v-lab" hidden>
+  <div class="card">
+    <h2>Laboratorio visual</h2>
+    <div class="row">
+      <label>A <select id="selA" class="sel"></select></label> ×
+      <label>B <select id="selB" class="sel"></select></label>
+      <button id="replay">↻ Repetir</button>
+    </div>
+    <p class="mut">Con el teclado: ↑↓ cambia A y ←→ cambia B.</p>
+    <div class="big" id="labEq"></div>
+    <div id="dots" role="img"></div>
+  </div>
+  <div class="card"><h2 id="trickName"></h2><ul id="steps"></ul></div>
+</section>
+
+<section class="view" id="v-train" hidden>
+  <div class="card setup">
+    <h2>Entrenamiento Relámpago</h2>
+    <p class="mut">Las que fallas salen de nuevo enseguida; las que aciertas vuelven espaciadas (10 min, 1 día, 3 días, 1 semana…). No necesitas pulsar Enter.</p>
+    <p class="mut">Método recomendado: sesiones cortas (2–10 min) y frecuentes. La velocidad se mide solo cuando ya aciertas con seguridad.</p>
+    <p class="num dueTxt"></p>
+    <div class="row"><button data-action="review">🔁 Repasar lo pendiente</button></div>
+    <div class="row"><label>Enfoque <select id="focus" class="sel"></select></label></div>
+    <div class="row">
+      <button class="primary" data-action="startCount">🎯 20 preguntas</button>
+      <button data-action="startTime">⏱️ 60 segundos</button>
+    </div>
+  </div>
+  <div class="results"></div><div class="host"></div>
+</section>
+
+<section class="view" id="v-boss" hidden>
+  <div class="card setup">
+    <h2>Jefes</h2>
+    <div class="row"><label>Jefe <select id="bossSel" class="sel"></select></label></div>
+    <p id="bossDesc" class="mut"></p>
+    <p id="pbTxt" class="num"></p>
+    <div class="row"><button class="primary" data-action="startBoss">⚔️ Desafiar</button></div>
+  </div>
+  <div class="results"></div><div class="host"></div>
+</section>
+
+<section class="view" id="v-stats" hidden></section>
+</main>
+
+<div hidden id="parking">
+  <div id="stage" class="card">
+    <div class="bar" id="timeBar" aria-hidden="true"><div><i></i><i></i><i></i></div></div>
+    <div class="row num" style="justify-content:space-between"><span id="clock"></span><span id="score"></span><span id="combo"></span></div>
+    <div class="bar" id="hpBar" aria-label="Vida del jefe"><div></div></div>
+    <div id="q" aria-live="assertive"></div>
+    <div id="ans" aria-label="Tu respuesta"></div>
+    <div id="fb" aria-live="polite"></div>
+    <div id="pad"></div>
+    <div class="row" style="justify-content:center">
+      <button data-action="pause">⏸ Pausa (Esc)</button>
+      <button data-action="quit">Terminar</button>
+    </div>
+    <div id="pauseScr" hidden><h2>En pausa</h2><button class="primary" data-action="resume">Continuar</button><button data-action="quit">Terminar ronda</button></div>
+  </div>
+</div>
+<canvas id="fx" aria-hidden="true"></canvas><div id="veil"></div><div id="toast" role="status"></div>
+
+<!-- Scripts clásicos (no módulos) para que funcione abriendo el archivo directamente -->
+<script src="js/logic.js"></script>
+<script src="js/tricks.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
